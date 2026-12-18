@@ -3742,42 +3742,37 @@ module Steep
       # @type var fails: Array[[TypeInference::MethodCall::t, TypeConstruction]]
       fails = []
 
-      method.overloads.each do |overload|
-        Steep.logger.tagged overload.method_type.to_s do
-          typing.new_child() do |child_typing|
-            constr = self.with_new_typing(child_typing)
+      method.overloads.each_with_index do |overload, index|
+        call, constr = try_overload(
+          node,
+          receiver_type: receiver_type,
+          method_name: method_name,
+          overload: overload,
+          arguments: arguments,
+          block_params: block_params,
+          block_body: block_body,
+          tapp: tapp,
+          hint: hint
+        )
 
-            call, constr = constr.try_special_method(
-              node,
-              receiver_type: receiver_type,
-              method_name: method_name,
-              method_overload: overload,
-              arguments: arguments,
-              block_params: block_params,
-              block_body: block_body,
-              hint: hint
-            ) || constr.try_method_type(
-              node,
-              receiver_type: receiver_type,
-              method_name: method_name,
-              method_overload: overload,
-              arguments: arguments,
-              block_params: block_params,
-              block_body: block_body,
-              tapp: tapp,
-              hint: hint
-            )
-
-            if call.is_a?(TypeInference::MethodCall::Typed)
-              constr.typing.save!
-              return [
-                call,
-                update_type_env { constr.context.type_env }
-              ]
-            else
-              fails << [call, constr]
+        if call.is_a?(TypeInference::MethodCall::Typed)
+          # An untyped argument passes every overload's parameter type, so the first overload that
+          # accepts the call is not the one the call takes. Its return type holds only when every
+          # later overload that also accepts the call agrees on it.
+          if untyped_argument?(constr.typing, arguments)
+            others = method.overloads.drop(index + 1)
+            unless overloads_agree_on_return_type?(call.return_type, others, node, receiver_type: receiver_type, method_name: method_name, arguments: arguments, block_params: block_params, block_body: block_body, tapp: tapp, hint: hint)
+              call = call.with_return_type(AST::Builtin.any_type)
             end
           end
+
+          constr.typing.save!
+          return [
+            call,
+            update_type_env { constr.context.type_env }
+          ]
+        else
+          fails << [call, constr]
         end
       end
 
@@ -3810,6 +3805,77 @@ module Steep
       else
         nil
       end
+    end
+
+    def try_overload(node, receiver_type:, method_name:, overload:, arguments:, block_params:, block_body:, tapp:, hint:)
+      Steep.logger.tagged overload.method_type.to_s do
+        constr = with_new_typing(typing.new_child)
+
+        constr.try_special_method(
+          node,
+          receiver_type: receiver_type,
+          method_name: method_name,
+          method_overload: overload,
+          arguments: arguments,
+          block_params: block_params,
+          block_body: block_body,
+          hint: hint
+        ) || constr.try_method_type(
+          node,
+          receiver_type: receiver_type,
+          method_name: method_name,
+          method_overload: overload,
+          arguments: arguments,
+          block_params: block_params,
+          block_body: block_body,
+          tapp: tapp,
+          hint: hint
+        )
+      end
+    end
+
+    # The typings of the other overloads are never saved: only the first accepting overload's typing
+    # is kept, so the arguments and the block keep the types they had before this check.
+    def overloads_agree_on_return_type?(return_type, overloads, node, receiver_type:, method_name:, arguments:, block_params:, block_body:, tapp:, hint:)
+      overloads.all? do |overload|
+        call, _ = try_overload(
+          node,
+          receiver_type: receiver_type,
+          method_name: method_name,
+          overload: overload,
+          arguments: arguments,
+          block_params: block_params,
+          block_body: block_body,
+          tapp: tapp,
+          hint: hint
+        )
+
+        !call.is_a?(TypeInference::MethodCall::Typed) || call.return_type == return_type
+      end
+    end
+
+    def untyped_argument?(typing, arguments)
+      arguments.any? do |arg|
+        case arg.type
+        when :hash, :kwargs
+          arg.children.any? do |pair|
+            case pair.type
+            when :pair
+              untyped_node?(typing, pair.children[1])
+            else
+              untyped_node?(typing, pair)
+            end
+          end
+        when :block_pass
+          false
+        else
+          untyped_node?(typing, arg)
+        end
+      end
+    end
+
+    def untyped_node?(typing, node)
+      typing.has_type?(node) && typing.type_of(node: node).is_a?(AST::Types::Any)
     end
 
     def with_child_typing()

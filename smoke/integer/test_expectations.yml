@@ -53,16 +53,6 @@
     code: Ruby::UnknownConstant
   - range:
       start:
-        line: 13
-        character: 10
-      end:
-        line: 13
-        character: 13
-    severity: ERROR
-    message: Type `::Integer` does not have method `foo`
-    code: Ruby::NoMethod
-  - range:
-      start:
         line: 15
         character: 6
       end:
@@ -91,16 +81,6 @@
     severity: ERROR
     message: 'Cannot find the declaration of constant: `WithToI`'
     code: Ruby::UnknownConstant
-  - range:
-      start:
-        line: 19
-        character: 10
-      end:
-        line: 19
-        character: 13
-    severity: ERROR
-    message: Type `::Integer` does not have method `foo`
-    code: Ruby::NoMethod
   - range:
       start:
         line: 22

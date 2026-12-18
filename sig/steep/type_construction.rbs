@@ -238,6 +238,41 @@ module Steep
       hint: Types::t?
     ) -> [TypeInference::MethodCall::t, TypeConstruction]?
 
+    # Types the call with one overload, in a child typing that the caller saves or drops
+    #
+    def try_overload: (
+      Parser::AST::Node node,
+      receiver_type: AST::Types::t,
+      method_name: Symbol,
+      overload: Interface::Shape::MethodOverload,
+      arguments: Array[Parser::AST::Node],
+      block_params: Parser::AST::Node?,
+      block_body: Parser::AST::Node?,
+      tapp: AST::Node::TypeApplication?,
+      hint: Types::t?
+    ) -> [TypeInference::MethodCall::t, TypeConstruction]
+
+    # Returns `true` if every overload that accepts the call returns `return_type`
+    #
+    def overloads_agree_on_return_type?: (
+      AST::Types::t return_type,
+      Array[Interface::Shape::MethodOverload] overloads,
+      Parser::AST::Node node,
+      receiver_type: AST::Types::t,
+      method_name: Symbol,
+      arguments: Array[Parser::AST::Node],
+      block_params: Parser::AST::Node?,
+      block_body: Parser::AST::Node?,
+      tapp: AST::Node::TypeApplication?,
+      hint: Types::t?
+    ) -> bool
+
+    # Returns `true` if a positional or keyword argument is typed as `untyped`
+    #
+    def untyped_argument?: (Typing typing, Array[Parser::AST::Node] arguments) -> bool
+
+    def untyped_node?: (Typing typing, Parser::AST::Node node) -> bool
+
     # The core to type check method calls, which implements type checking arguments including blocks and type inference
     #
     # * `receiver_type` and `method_name` are only used for error reporting

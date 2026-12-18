@@ -1230,6 +1230,106 @@ end
     end
   end
 
+  def test_overloaded_method_untyped_argument_different_return_types
+    with_checker <<-EOF do |checker|
+class Hello
+  def foo: (Integer) -> Integer
+         | (String) -> String
+end
+    EOF
+      source = parse_ruby(<<-EOF)
+Hello.new.foo(_ = nil)
+      EOF
+
+      with_standard_construction(checker, source) do |construction, typing|
+        construction.synthesize(source.node)
+
+        assert_no_error typing
+        assert_equal parse_type("untyped"), typing.type_of(node: source.node)
+      end
+    end
+  end
+
+  def test_overloaded_method_untyped_keyword_argument_different_return_types
+    with_checker <<-EOF do |checker|
+class Hello
+  def foo: (x: Integer) -> Integer
+         | (x: String) -> String
+end
+    EOF
+      source = parse_ruby(<<-EOF)
+Hello.new.foo(x: _ = nil)
+      EOF
+
+      with_standard_construction(checker, source) do |construction, typing|
+        construction.synthesize(source.node)
+
+        assert_no_error typing
+        assert_equal parse_type("untyped"), typing.type_of(node: source.node)
+      end
+    end
+  end
+
+  def test_overloaded_method_untyped_argument_same_return_type
+    with_checker <<-EOF do |checker|
+class Hello
+  def foo: (Integer) -> Integer
+         | (String) -> Integer
+end
+    EOF
+      source = parse_ruby(<<-EOF)
+Hello.new.foo(_ = nil)
+      EOF
+
+      with_standard_construction(checker, source) do |construction, typing|
+        construction.synthesize(source.node)
+
+        assert_no_error typing
+        assert_equal parse_type("::Integer"), typing.type_of(node: source.node)
+      end
+    end
+  end
+
+  def test_overloaded_method_untyped_argument_other_overload_rejects
+    with_checker <<-EOF do |checker|
+class Hello
+  def foo: (Integer, Integer) -> Integer
+         | (String) -> String
+end
+    EOF
+      source = parse_ruby(<<-EOF)
+Hello.new.foo(_ = nil, 1)
+      EOF
+
+      with_standard_construction(checker, source) do |construction, typing|
+        construction.synthesize(source.node)
+
+        assert_no_error typing
+        assert_equal parse_type("::Integer"), typing.type_of(node: source.node)
+      end
+    end
+  end
+
+  def test_overloaded_method_typed_argument_takes_first_overload
+    with_checker <<-EOF do |checker|
+class Hello
+  def foo: (Integer) -> Integer
+         | (Numeric) -> String
+end
+    EOF
+      source = parse_ruby(<<-EOF)
+Hello.new.foo(1)
+      EOF
+
+      with_standard_construction(checker, source) do |construction, typing|
+        construction.synthesize(source.node)
+
+        assert_no_error typing
+        assert_equal parse_type("::Integer"), typing.type_of(node: source.node)
+      end
+    end
+  end
+
   def test_new_method_constructor_overloaded
     with_checker <<-EOS do |checker|
 class A
@@ -4648,7 +4748,8 @@ EOF
         pair = construction.synthesize(source.node)
 
         assert_no_error typing
-        assert_equal "^(::Integer, untyped) -> ::Integer", pair.context.type_env[:l].to_s
+        # Integer#+ has overloads with different return types, and `y` is untyped
+        assert_equal "^(::Integer, untyped) -> untyped", pair.context.type_env[:l].to_s
 
         lambda_context = typing.cursor_context.context
         assert_equal parse_type("::Integer"), lambda_context.type_env[:x]
